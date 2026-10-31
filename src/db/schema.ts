@@ -173,7 +173,13 @@ export const jobDescriptions = pgTable(
     applicationId: uuid("application_id")
       .notNull()
       .references(() => applications.id, { onDelete: "cascade" }),
+    /** Sanitized text — the integrity gate strips invisible characters before storage. */
     text: text("text").notNull(),
+    /**
+     * Integrity gate verdict: counts and a one-line summary, never the flagged
+     * excerpts. Null for rows captured before the gate existed.
+     */
+    integrity: jsonb("integrity"),
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("job_descriptions_application").on(t.applicationId)],

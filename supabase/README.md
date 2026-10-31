@@ -27,3 +27,11 @@ No automated test covers the two behaviors above. They need a test against a
 throwaway database — out-of-order event insertion asserting the derived status,
 and asserting that UPDATE/DELETE on `events` raises. Verifying this by hand
 against the live project is the wrong move; it belongs in CI.
+
+## Migration 0004 is written but not applied
+
+`0004_job_description_integrity.sql` has not run against the live project. The
+project was paused by Supabase for inactivity when it was written, so the
+migration exists in this repo and in the Drizzle schema but not in the
+database. Apply it before the next capture carries a job description, or the
+insert will fail on a missing `integrity` column.

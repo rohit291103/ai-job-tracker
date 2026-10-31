@@ -11,6 +11,7 @@ import { db } from "../db/client";
 import { applications, events, jobDescriptions, rawEvents } from "../db/schema";
 import { companyNameFromSlug, detectAtsPage, type CapturePayload } from "./capture";
 import { classifyEmail } from "./classify";
+import { checkIntegrity, forArchive } from "./integrity";
 import { companyDomainFromSender, normalizeTitle } from "./normalize";
 import { resolveApplication, resolveCompany } from "./resolve";
 import { matchTemplate, PARSER_VERSION, type InboundEmail } from "./templates";
@@ -256,10 +257,18 @@ export async function ingestCapture(
 
   // 3. The JD snapshot, which only the extension can see — the confirmation
   //    email never contains it and the posting may be taken down later.
+  //
+  //    Passed through the integrity gate first (ADR-006). The sanitized text is
+  //    what gets stored, because this column is what later feeds model calls;
+  //    the original is still in raw_events for replay. The gate advises and
+  //    never rejects, so a flagged posting is stored with its verdict rather
+  //    than dropped.
   if (capture.jobDescription && capture.jobDescription.trim().length > 0) {
+    const report = checkIntegrity(capture.jobDescription.slice(0, 100_000));
     await db.insert(jobDescriptions).values({
       applicationId,
-      text: capture.jobDescription.slice(0, 100_000),
+      text: report.sanitized,
+      integrity: forArchive(report),
       capturedAt: occurredAt,
     });
   }

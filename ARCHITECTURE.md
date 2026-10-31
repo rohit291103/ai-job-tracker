@@ -542,6 +542,9 @@ own tracker.
 
 ### ADR-005: Adopt its discovery and ranking, keep our tracking
 
+> **Partly superseded by ADR-006 below.** The comparison and the caveats stand; the conclusion
+> that the two systems join through the database does not.
+
 **Decision:** take the portal search CLIs, the ranking step and the tailoring pipeline as a
 reference. Do not adopt its tracker, its Gmail sync or its architecture. The two systems join
 through this project's database, not by merging codebases.
@@ -614,6 +617,82 @@ tailoring.
 - **This repository is public.** Their README warns that forks are public and recommends keeping
   personal data private. Profile documents and discovered postings must stay out of commits —
   `/data/` is already ignored for exactly this reason (§5).
+
+### ADR-006: Build the interactive layer into this app, borrowing methodology not code
+
+**Supersedes the integration half of ADR-005.** Its comparison table and caveats still hold; its
+conclusion — join the two systems through the database and invoke their CLIs as subprocesses — does
+not.
+
+**Decision:** discovery, drafting, CV comparison and autofill become features of this Next app,
+reimplemented in TypeScript against this schema. ai-job-search is read as a reference
+implementation, not vendored or invoked.
+
+**Why the reversal.** ADR-005 rested on an execution-model mismatch: theirs needs a human at a
+prompt, ours runs on a trigger. The resolution is not to bridge the two but to give this app an
+interactive layer of its own. The unattended pipeline keeps doing what it does — ingest mail,
+derive status — and the interactive surfaces sit beside it. For a single-user tool, two tools with
+one database is worse than one tool, because every piece of state that matters (the profile, the
+resume versions, the JD snapshots, the question bank) is already here.
+
+Reimplementing rather than invoking also avoids adding Bun, LaTeX and Python to a Node-only stack
+for the sake of three files' worth of logic.
+
+**Not an Artifact.** A published Artifact cannot reach Postgres or hold an API key, and both are
+required. The interactive layer is server-rendered routes in this app.
+
+**What is worth taking, in descending order of value:**
+
+1. **The posting integrity gate** (`tools/posting_guard.py`). The most valuable single idea here,
+   and it closes a gap that already exists: this system feeds untrusted text — email bodies today,
+   JD snapshots from the extension already, drafting prompts next — straight into a model. Their
+   gate strips invisible characters and hidden HTML, flags instruction-shaped lines, hidden links
+   and mixed-script words, and **advises rather than blocks**, which is the right call: a posting
+   with a stray zero-width character is far more often sloppy HTML than an attack, and refusing it
+   would reject real jobs. One detail worth copying exactly — the archive keeps *counts, not
+   excerpts*, so the stored record never becomes a second copy of the injection.
+2. **The drafter-reviewer pattern.** One call drafts, a second critiques against the posting, the
+   first revises. Cheap to implement, and it is the pass that removes the generic-LLM tone a
+   single-shot draft always has. §12 should be built this way.
+3. **The fit framework behind `/rank`** — five scored dimensions, deal-breakers that veto outright,
+   expired postings marked rather than scored. This is the shape of the ranking step, and this
+   project has no equivalent.
+4. **The ATS parseability check** (`verify_pdf.py`). Extracts the text layer from the generated
+   document and confirms the keywords survived. It is what makes §12's output format a measured
+   decision rather than an assumption.
+5. **`robots_check.py`'s discipline** — robots.txt enforced before each redirect target, no bypass
+   flag. Worth matching in any scraper written here, and cheap.
+
+**What not to take:** the portal CLIs as code (port the LinkedIn one's logic to Node instead of
+adding Bun), the LaTeX templates (§12's `.docx` reasoning stands), and anything touching their
+tracker.
+
+### The interactive layer
+
+Four surfaces, each reading state the pipeline already maintains:
+
+| Surface | Does | Reads | New |
+|---|---|---|---|
+| **Discovery** | Search portals, dedupe, rank against the profile | `profile_answers` | `job_postings` |
+| **Drafting** | Tailored CV and cover letter, drafter-reviewer, ATS check | `job_descriptions`, `resume_versions` | `drafts` |
+| **Mail drafting** | Follow-ups, thank-yous, recruiter replies — composed *in the existing thread* | `events`, `raw_events` | — |
+| **CV comparison** | Version-to-version diff, and CV-against-posting gap analysis | `resume_versions`, `job_descriptions` | — |
+
+Mail drafting is the one place this project can do something ai-job-search structurally cannot: it
+already holds the full stitched thread per application, so a follow-up is composed with the
+conversation in context rather than from a tracker row. Drafts only — never sent automatically.
+
+**Scope warning.** This roughly triples the project. Four features at once is how a personal tool
+stalls, so they go in one at a time, each usable before the next starts:
+
+1. **Integrity gate.** Smallest, closes an existing gap, and everything downstream depends on it.
+2. **CV comparison.** No new ingestion, no scraping, no model-written artifacts — pure analysis
+   over two things already in the database. Highest value per unit of risk.
+3. **Drafting**, with the drafter-reviewer loop and the ATS check. This is §12 finally built.
+4. **Autofill**, extending the extension that now exists — §6's question bank sourced from
+   `profile_answers`.
+5. **Discovery and ranking** last, because it is the only one that adds an ingestion surface and
+   carries the legal constraint ADR-005 recorded.
 
 ### Build order impact
 
