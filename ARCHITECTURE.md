@@ -533,8 +533,104 @@ schema but has not yet run against real data. Still open from this section: the 
 
 ---
 
-## 14. Out of scope for now
+## 14. Job discovery: adopting parts of ai-job-search
 
-**Job discovery.** Aggregated search across boards is a materially different product with a much larger scraping surface and far more legal exposure. If added later, it belongs as a separate module feeding the same schema, and Firecrawl or Apify are the right tools for it.
+[ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) (MIT, ~68k stars, pushed
+daily as of October 2026) is an AI job-application framework built on Claude Code: portal search
+skills, posting ranking, LaTeX CV and cover-letter generation, interview prep, upskilling, and its
+own tracker.
+
+### ADR-005: Adopt its discovery and ranking, keep our tracking
+
+**Decision:** take the portal search CLIs, the ranking step and the tailoring pipeline as a
+reference. Do not adopt its tracker, its Gmail sync or its architecture. The two systems join
+through this project's database, not by merging codebases.
+
+**Why.** The two are built on opposite assumptions, and they overlap precisely where this project
+is stronger while complementing it precisely where this project is empty.
+
+| | ai-job-search | this project |
+|---|---|---|
+| **Execution model** | Interactive. A human runs a slash command inside Claude Code | Unattended. Hourly trigger, HTTP endpoint, database |
+| **State** | `job_search_tracker.csv` plus files on disk | Postgres, append-only event log, derived status |
+| **Tracking** | `/outcome` and `/gmail-sync`, driven by the user | Automatic ingestion, entity resolution, funnel |
+| **Discovery** | Six portal search skills plus `/rank` | **Nothing. Explicitly out of scope** |
+| **Tailoring** | LaTeX moderncv and a cover-letter class, working today | Designed in §12, not built |
+| **Interview prep, upskilling** | Yes | No |
+
+The execution-model row is the one that rules out merging. An interactive agent flow cannot simply
+be folded into a cron-driven pipeline: the pipeline has no human to answer a prompt. Their
+components are usable, but as processes this system invokes and whose output it stores — never as
+in-process code.
+
+**What to take, and why each one:**
+
+1. **The portal search CLIs**, which is the substantial piece. §15 previously deferred discovery
+   on the grounds that it meant a large scraping surface and that Firecrawl or Apify were the right
+   tools. These are better than either: self-contained Bun CLIs with zero runtime dependencies, no
+   authentication and no API key. `linkedin-search` is deliberately country-agnostic — the market
+   is a `--location` argument — so it works outside its authors' market unchanged.
+2. **`/rank`**, the step that decides which of sixty postings deserve an application. There is no
+   equivalent here, and it is the natural consumer of discovery output.
+3. **The tailoring pipeline as a reference for §12**, not as a replacement. See the note below.
+
+**What not to take:** the CSV tracker and `/gmail-sync` would replace an append-only event log,
+entity resolution and the funnel with a flat file — a straight downgrade. The Notion sync
+duplicates the dashboard.
+
+### What this changes
+
+New tables, and the first data in this system that is not about an application you already made:
+
+- **`job_postings`** — discovered postings: source portal, external id, URL, company, title,
+  location, description snapshot, discovered_at, and a rank score with its reasoning. Deduplicated
+  on (source, external_id).
+- **A nullable link from `applications` to `job_postings`**, set when a discovered posting is
+  actually applied to. That link is what finally makes the funnel complete: discovered → applied →
+  acknowledged → … Discovery is the stage above `applied` that §13's funnel currently cannot see.
+
+The profile side converges usefully. Their `/setup` builds a profile from your documents; §13's
+`profile_answers` is the same data for autofill. One profile serves discovery ranking, autofill and
+tailoring.
+
+### Caveats, each of which is load-bearing
+
+- **Four of the six portals are Denmark-specific** (Jobindex, Jobnet, Akademikernes Jobbank,
+  Jobdanmark) and are useless outside that market. There is **no Naukri and no Indeed** skill. For
+  an India-focused search the usable parts are `linkedin-search` and `freehire-search`, and a
+  Naukri portal would have to be written against their `/add-portal` pattern.
+- **LinkedIn's `jobs-guest` endpoints are public but automated access violates LinkedIn's terms**,
+  as their own README states. At personal volume that is the same risk posture §1 already accepts.
+  It is a hard blocker for §8's multi-user path, where it would become commercial bulk collection —
+  so discovery must be treated as a single-user feature until a licensed source replaces it.
+- **ATS parsing argues against LaTeX output.** Their CV pipeline produces a LaTeX PDF, which is
+  typographically better and semantically worse: many ATS parse a `.docx` more reliably than a
+  PDF built by a typesetter. §12's `.docx` plan stands; their pipeline is worth reading for its
+  drafter-reviewer structure rather than copying for its output format.
+- **It adds Bun and LaTeX to a stack that is currently only Node and TypeScript.** Real
+  operational weight, and an argument for invoking the CLIs as subprocesses rather than taking on
+  the whole framework.
+- **MIT requires keeping the licence and attribution** on anything vendored.
+- **This repository is public.** Their README warns that forks are public and recommends keeping
+  personal data private. Profile documents and discovered postings must stay out of commits —
+  `/data/` is already ignored for exactly this reason (§5).
+
+### Build order impact
+
+Discovery is additive and sits before everything else in the funnel, but it is a new ingestion
+surface rather than a query over existing data, so it costs more than §13's insights did.
+
+Ordering: `job_postings` plus one portal adapter end to end (`linkedin-search`, since it is
+country-agnostic) before any ranking, because a ranker with nothing to rank cannot be evaluated.
+Then ranking, then a Naukri adapter, then tailoring.
+
+---
+
+## 15. Out of scope for now
+
+**Job discovery.** No longer out of scope — see §14 and ADR-005. The reasoning that put it here
+(large scraping surface, legal exposure, Firecrawl or Apify as the tools) is superseded by adopting
+ai-job-search's portal CLIs, which carry a much smaller surface. The legal exposure point survives
+intact, though: it is what confines discovery to single-user use.
 
 **Everything in §8's "what not to build yet."**

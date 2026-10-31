@@ -73,6 +73,21 @@ scraping, Firebase and n8n — the approaches most tutorials on this use.
 
 Step 1 carried roughly half the total value.
 
+## Job discovery
+
+[ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) (MIT) fills the one gap this
+project deliberately left open: finding postings in the first place. Its portal search CLIs and
+ranking step are worth adopting; its CSV tracker and Gmail sync are not, since they would replace
+an append-only event log with a flat file.
+
+The two don't merge — it runs interactively inside Claude Code, this runs unattended on a trigger —
+so they join through the database instead, with discovered postings in a `job_postings` table and a
+link set when one is actually applied to. That link completes the funnel: discovery is the stage
+above `applied` that [§13](ARCHITECTURE.md#13-the-aggregated-view) currently can't see. Caveats and
+the adoption plan are in [ADR-005](ARCHITECTURE.md#adr-005-adopt-its-discovery-and-ranking-keep-our-tracking)
+— the short version is that four of its six portals are Denmark-only, there's no Naukri adapter,
+and LinkedIn scraping keeps discovery single-user.
+
 ## The aggregated view
 
 Beyond the list, the direction is a Codolio-shaped command center — funnel conversion, response
