@@ -141,6 +141,36 @@ way.
 The popup also shows the result of the last capture, so a failure is visible
 rather than silent.
 
+## 9. Turn on the daily digest (optional)
+
+Everything above is pull — the numbers are right and you have to remember to
+look. The digest pushes what became actionable since yesterday: replies that
+landed, applications that crossed into silence, and mail that failed to parse.
+Nothing else, because a total or a streak describes without prompting.
+
+Create a bot with [@BotFather](https://t.me/BotFather), send it any message,
+then read your chat id:
+
+```sh
+curl -s "https://api.telegram.org/bot<YOUR_TOKEN>/getUpdates" | python3 -m json.tool
+```
+
+Put both in `.env` as `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. See the text
+without sending anything:
+
+```sh
+curl -X POST "$APP_URL/api/digest?dryRun=1" -H "authorization: Bearer $INGEST_SECRET"
+```
+
+Then have something call it once a day — the Apps Script already runs hourly,
+so a date check inside it is enough; no second scheduler needed.
+
+**One privacy note.** A digest naming companies sends your application history
+to Telegram's servers, even in a private chat with your own bot. That is a real
+export from a system whose whole posture is that this data stays private
+([ADR-004](ARCHITECTURE.md#adr-004-aggregate-privately-there-is-no-public-profile)).
+Set `DIGEST_INCLUDE_NAMES=false` to reduce every line to a count.
+
 ## What is not built yet
 
 - **Platform capture for LinkedIn and Indeed** (build order step 4). Their

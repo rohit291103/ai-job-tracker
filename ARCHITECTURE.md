@@ -667,6 +667,65 @@ required. The interactive layer is server-rendered routes in this app.
 adding Bun), the LaTeX templates (§12's `.docx` reasoning stands), and anything touching their
 tracker.
 
+### ADR-007: The system should push, and the queue should learn
+
+Prompted by [job-hunter.work](https://job-hunter.work) ("Noa"), a daily AI headhunter for Israeli
+tech roles: it searches career pages every day, scores each opening against the CV, presents a
+shortlist to triage, and drafts a tailored CV and cover letter for approvals.
+
+Most of it is what §14 already plans. Three things in it are not, and two of those are worth
+copying.
+
+**Decision 1: notifications, not just a dashboard.** Everything in this system is pull — the
+numbers are correct and nobody looks at them. A tracker whose findings arrive only when visited
+reports the quiet weeks after they happened. The digest is the mechanism that makes the ghosting
+predicate (§13) useful rather than merely accurate: "three applications crossed into silence today"
+is a thing to act on, and it is invisible unless something says it.
+
+Channel: a Telegram bot. For a single user it is the cheapest possible push — one bot token, one
+chat id, one HTTPS POST. No app-store presence, no web-push keys, no email deliverability, no
+service worker. Email as a second adapter later if wanted.
+
+Content follows §13's rule, which rules out most of what a digest usually contains. Only two things
+qualify, because only two change a decision:
+
+- **Applications that crossed into silence since the last digest** — follow up, or write it off.
+  Computed by evaluating the ghosting predicate at two points in time and taking the difference,
+  which is precisely "what became actionable today" rather than "what is currently quiet".
+- **Events that landed since the last digest**, and **mail that failed to parse**, because an
+  uninspected pile of unparsed mail silently biases every chart (§13).
+
+No totals, no streaks, no "you applied to 4 jobs this week". Those describe; they do not prompt.
+
+**A privacy note, since §13's whole posture is that this data stays private.** A digest naming
+companies sends your application history to Telegram's servers. That is a real export, even to your
+own chat, so it is opt-in by environment variable and `DIGEST_INCLUDE_NAMES=false` reduces the
+message to counts. The default is to include names because a digest without them is not actionable,
+but the choice is stated rather than assumed.
+
+**Decision 2: the shortlist is stateful.** §14's discovery plan was to search, rank and show a
+list — a function of the profile and nothing else, giving the same answer every day. Noa's
+triage records *why* a role was passed, and the next day's list uses it.
+
+That turns rejections into the only training signal in a job search that is both honest and free.
+It costs one table (`posting_decisions`: posting, verdict of approved/passed/deferred, reason,
+decided_at) and makes ranking a function of profile **plus every previous judgment**. Without it,
+a ranker repeats the same bad suggestion indefinitely and the user learns to ignore the queue.
+
+This supersedes §14's ranking sketch: ranking reads decision history, not just the profile.
+
+**Decision 3: still no auto-submit.** Noa is rolling out applying on the user's behalf, hedged to
+"only some companies' application systems". §6's reasoning is unchanged by someone else attempting
+it: the account risk is borne by the user's LinkedIn or Workday account, and frictionless bulk
+applying converts badly precisely because it is frictionless for everyone. Autofill still stops at
+the submit button.
+
+**Not applicable:** its scope (Israeli tech roles only) and its positioning. The mechanisms
+transfer; the market does not.
+
+**Build order.** The digest is first and unusually cheap: it reads what phase 1 already collects
+and `src/lib/insights.ts` already computes, needs no migration and no new ingestion. The stateful
+queue lands with discovery, which stays last for the reasons ADR-005 recorded.
 ### The interactive layer
 
 Four surfaces, each reading state the pipeline already maintains:
@@ -677,6 +736,7 @@ Four surfaces, each reading state the pipeline already maintains:
 | **Drafting** | Tailored CV and cover letter, drafter-reviewer, ATS check | `job_descriptions`, `resume_versions` | `drafts` |
 | **Mail drafting** | Follow-ups, thank-yous, recruiter replies — composed *in the existing thread* | `events`, `raw_events` | — |
 | **CV comparison** | Version-to-version diff, and CV-against-posting gap analysis | `resume_versions`, `job_descriptions` | — |
+| **Digest** | Pushes what became actionable since yesterday (ADR-007) | `applications`, `events`, `raw_events` | — |
 
 Mail drafting is the one place this project can do something ai-job-search structurally cannot: it
 already holds the full stitched thread per application, so a follow-up is composed with the
