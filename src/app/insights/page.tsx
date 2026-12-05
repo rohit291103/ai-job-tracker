@@ -229,8 +229,9 @@ export default async function InsightsPage() {
 
 function Nav() {
   return (
-    <nav style={{ marginBottom: 20, fontSize: 13 }}>
+    <nav style={{ marginBottom: 20, fontSize: 13, display: "flex", gap: 14 }}>
       <Link href="/">← Applications</Link>
+      <Link href="/cv">CV</Link>
     </nav>
   );
 }

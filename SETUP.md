@@ -19,6 +19,7 @@ cp .env.example .env
 | `ANTHROPIC_API_KEY` | console.anthropic.com. Only used for mail the template matcher doesn't recognize |
 | `INGEST_SECRET` | `openssl rand -hex 32` |
 | `DEFAULT_USER_ID` | Step 3 below |
+| `DASHBOARD_PASSWORD` | Any long password. Not needed for `npm run dev`; required once deployed, or every page returns 503 ([ADR-008](ARCHITECTURE.md#adr-008-the-pages-sit-behind-one-password)) |
 
 ## 3. Create your user row
 
@@ -37,7 +38,7 @@ in phase 1 — it exists for the forwarding adapter in ADR-001.)
 
 ```bash
 npm run dev          # http://localhost:3000
-npm test             # 30 unit tests over normalization and template matching
+npm test             # unit tests over all the pure logic
 npm run typecheck
 ```
 
@@ -50,7 +51,10 @@ Apps Script runs on Google's servers, so it cannot reach `localhost`. Either:
 - **Tunnel for now:** `cloudflared tunnel --url http://localhost:3000` (or ngrok)
   and use the public URL. Fine for the backfill.
 - **Or deploy:** push to Vercel, set the same environment variables there, and
-  use that URL. Better if you want the hourly trigger to keep working.
+  use that URL. Better if you want the hourly trigger to keep working. Set
+  `DASHBOARD_PASSWORD` there too: the dashboard holds your application history,
+  and a deployment without it serves a 503 rather than serving that to anyone.
+  The `/api` routes are unaffected; they keep their bearer secret.
 
 ## 6. Install the Apps Script
 
@@ -171,6 +175,28 @@ export from a system whose whole posture is that this data stays private
 ([ADR-004](ARCHITECTURE.md#adr-004-aggregate-privately-there-is-no-public-profile)).
 Set `DIGEST_INCLUDE_NAMES=false` to reduce every line to a count.
 
+## 10. Compare CV versions
+
+At [/cv](http://localhost:3000/cv), paste the text of each CV version you send,
+with a label. Copying out of a PDF is fine: wrapping, bullet glyphs and
+ligatures are normalized, so they never register as changes, and pasting the
+same CV twice is refused rather than stored twice.
+
+Then:
+
+- **Diff two versions** to see what actually changed: reworded bullets word by
+  word, added and removed ones whole.
+- **Check a version against a posting**, pasted or captured by the extension.
+  It lists what a keyword search for that posting would fail to find: terms
+  missing entirely, and, more usefully, terms your CV has under a different
+  name (Postgres for PostgreSQL, k8s for Kubernetes). Recruiter search and ATS
+  ranking match words, not meaning, so the second list costs nothing to fix.
+
+This needs no API key: the check is a skills list
+([src/lib/skills.ts](src/lib/skills.ts)), not a model. When a posting uses a
+technology the list doesn't know, the page shows it under "Other terms". That's
+the cue to add an entry.
+
 ## What is not built yet
 
 - **Platform capture for LinkedIn and Indeed** (build order step 4). Their
@@ -184,3 +210,6 @@ Set `DIGEST_INCLUDE_NAMES=false` to reduce every line to a count.
   trigger are verified structurally but not behaviorally — that needs a
   throwaway Postgres, noted in [supabase/README.md](supabase/README.md).
 - **Resume tailoring** ([§12](ARCHITECTURE.md#12-resume-tailoring-via-agent-skills)).
+  CV comparison is built; drafting a tailored version from it is next.
+- **CV file upload.** Paste only for now, so the text an ATS would extract from
+  your actual PDF isn't checked yet.

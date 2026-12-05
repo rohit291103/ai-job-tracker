@@ -92,8 +92,9 @@ export default async function Page() {
 
   return (
     <main style={{ maxWidth: 1000, margin: "0 auto", padding: "40px 16px 80px" }}>
-      <nav style={{ marginBottom: 20, fontSize: 13 }}>
+      <nav style={{ marginBottom: 20, fontSize: 13, display: "flex", gap: 14 }}>
         <Link href="/insights">Insights →</Link>
+        <Link href="/cv">CV →</Link>
       </nav>
       <header style={{ marginBottom: 28 }}>
         <h1 style={{ fontSize: 20, margin: "0 0 6px", letterSpacing: "-0.01em" }}>Job Tracker</h1>

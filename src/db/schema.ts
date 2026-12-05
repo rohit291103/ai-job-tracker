@@ -16,6 +16,7 @@ import {
   uniqueIndex,
   unique,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export const applicationStatus = pgEnum("application_status", [
   "applied",
@@ -161,9 +162,18 @@ export const resumeVersions = pgTable(
     label: text("label").notNull(),
     fileRef: text("file_ref"),
     tailoredFor: uuid("tailored_for").references(() => applications.id, { onDelete: "set null" }),
+    /** Plain text, as pasted. What CV comparison reads. Personal details: never log it. */
+    text: text("text"),
+    /** SHA-256 over logical lines (src/lib/cvtext.ts). Set exactly when `text` is. */
+    contentHash: text("content_hash"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("resume_versions_user").on(t.userId, t.createdAt)],
+  (t) => [
+    index("resume_versions_user").on(t.userId, t.createdAt),
+    uniqueIndex("resume_versions_user_content")
+      .on(t.userId, t.contentHash)
+      .where(sql`${t.contentHash} is not null`),
+  ],
 );
 
 export const jobDescriptions = pgTable(

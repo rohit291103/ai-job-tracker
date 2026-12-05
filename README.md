@@ -5,9 +5,11 @@ spreadsheet, applications are captured automatically — from confirmation email
 browser extension at the moment of submission — and their status is kept current by reading the
 email thread that follows.
 
-**Status: build order steps 1–3 and 6 done.** Email ingestion, the template matcher, the model
-fallback, entity resolution, a list dashboard, a funnel/conversion view and the capture extension
-are in place and tested; nothing has yet run against a real inbox or a real submission.
+**Status: build order steps 1–3 and 6 done, and three of the interactive layer's surfaces.** Email
+ingestion, the template matcher, the model fallback, entity resolution, a list dashboard, a
+funnel/conversion view and the capture extension are in place and tested. So are the posting
+integrity gate, the daily digest, and CV comparison (version diffs, and a check of a CV against a
+posting). Nothing has yet run against a real inbox or a real submission.
 [SETUP.md](SETUP.md) gets it running in about fifteen minutes.
 [ARCHITECTURE.md](ARCHITECTURE.md) carries the decisions, the reasoning behind each one, and the
 build order.

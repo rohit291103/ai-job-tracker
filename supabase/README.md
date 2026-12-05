@@ -8,6 +8,11 @@ round.
 |---|---|
 | `0001_initial_schema.sql` | Full schema per [ARCHITECTURE.md §5](../ARCHITECTURE.md#5-data-model) — 8 tables, 4 enums, append-only `events` with trigger-maintained derived status, RLS on every table |
 | `0002_harden_functions_and_extension_schema.sql` | Pins `search_path` on all functions and moves `pg_trgm` out of `public`, clearing both Supabase security-linter warnings |
+| `0003_ghosting_threshold.sql` | `users.ghost_after_days`. Ghosting is a read-time predicate; only its threshold is stored |
+| `0004_job_description_integrity.sql` | `job_descriptions.integrity`: the integrity gate's verdict, counts only, never excerpts |
+| `0005_resume_text.sql` | `resume_versions.text` and `content_hash`, for CV comparison. Duplicate content per user is refused by a partial unique index |
+
+All five are applied to the live project as of 2026-12-05.
 
 ## Two behaviors worth knowing
 
@@ -27,11 +32,3 @@ No automated test covers the two behaviors above. They need a test against a
 throwaway database — out-of-order event insertion asserting the derived status,
 and asserting that UPDATE/DELETE on `events` raises. Verifying this by hand
 against the live project is the wrong move; it belongs in CI.
-
-## Migration 0004 is written but not applied
-
-`0004_job_description_integrity.sql` has not run against the live project. The
-project was paused by Supabase for inactivity when it was written, so the
-migration exists in this repo and in the Drizzle schema but not in the
-database. Apply it before the next capture carries a job description, or the
-insert will fail on a missing `integrity` column.

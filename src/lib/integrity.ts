@@ -48,10 +48,10 @@ export type IntegrityReport = {
  * leaving it in what a model sees. Soft hyphen and Mongolian vowel separator
  * are included because both render as nothing in most contexts.
  */
-const INVISIBLE = /[​-‍⁠﻿­᠎]/g;
+const INVISIBLE = /[\u200B-\u200D\u2060\uFEFF\u00AD\u180E]/g;
 
 /** Bidirectional overrides, which can display text in an order that isn't its real one. */
-const BIDI = /[‪-‮⁦-⁩]/g;
+const BIDI = /[\u202A-\u202E\u2066-\u2069]/g;
 
 /**
  * Lines shaped like instructions to a model rather than prose in a job

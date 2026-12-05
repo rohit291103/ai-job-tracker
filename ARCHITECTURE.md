@@ -513,6 +513,7 @@ Nothing in ingestion, classification or entity resolution. The additions:
   stable facts forms ask for, not only per-application screening questions. That table is the
   overlap between this section and §6: the same stored answers that fill a form are the profile.
 - **No new security surface.** Everything stays behind the existing owner-scoped policies.
+  *(Wrong as written: the app bypasses RLS, and the pages had no access check. See ADR-008.)*
 
 ### Build order impact
 
@@ -726,6 +727,27 @@ transfer; the market does not.
 **Build order.** The digest is first and unusually cheap: it reads what phase 1 already collects
 and `src/lib/insights.ts` already computes, needs no migration and no new ingestion. The stateful
 queue lands with discovery, which stays last for the reasons ADR-005 recorded.
+
+### ADR-008: The pages sit behind one password
+
+**Corrects ADR-004 and §13**, which said the data stays private and that "everything stays behind
+the existing owner-scoped policies." The policies are correct, and they protect nothing the
+dashboard reads. The app connects as the `postgres` role, which bypasses RLS, and the pages had no
+access check of their own. Deployed to Vercel as SETUP.md step 5 suggests, the application list
+would have been readable by anyone holding the URL. CV comparison stores CV text, which adds a
+phone number and an address to what that would expose.
+
+**Decision:** HTTP Basic auth in middleware, one password (`DASHBOARD_PASSWORD`), over every page
+and the server actions posted to them. The `/api` routes keep their bearer secret, because their
+callers (the Apps Script and the extension) cannot answer a Basic challenge. Production fails
+closed: with no password set, pages return 503 instead of serving everything. `next dev` stays open,
+so local setup gets no longer.
+
+**Why not real auth.** Supabase Auth means a login page, a session, and mapping an auth user to
+`users.id`, all to tell one person apart from nobody. Basic needs no table, no page and no cookie,
+and the browser remembers it. Accounts become necessary when §8 does, and that is when to build
+them.
+
 ### The interactive layer
 
 Four surfaces, each reading state the pipeline already maintains:
@@ -735,7 +757,7 @@ Four surfaces, each reading state the pipeline already maintains:
 | **Discovery** | Search portals, dedupe, rank against the profile | `profile_answers` | `job_postings` |
 | **Drafting** | Tailored CV and cover letter, drafter-reviewer, ATS check | `job_descriptions`, `resume_versions` | `drafts` |
 | **Mail drafting** | Follow-ups, thank-yous, recruiter replies — composed *in the existing thread* | `events`, `raw_events` | — |
-| **CV comparison** | Version-to-version diff, and CV-against-posting gap analysis | `resume_versions`, `job_descriptions` | — |
+| **CV comparison** | Version-to-version diff, and CV-against-posting gap analysis | `resume_versions`, `job_descriptions` | `resume_versions.text` |
 | **Digest** | Pushes what became actionable since yesterday (ADR-007) | `applications`, `events`, `raw_events` | — |
 
 Mail drafting is the one place this project can do something ai-job-search structurally cannot: it
@@ -745,14 +767,61 @@ conversation in context rather than from a tracker row. Drafts only — never se
 **Scope warning.** This roughly triples the project. Four features at once is how a personal tool
 stalls, so they go in one at a time, each usable before the next starts:
 
-1. **Integrity gate.** Smallest, closes an existing gap, and everything downstream depends on it.
-2. **CV comparison.** No new ingestion, no scraping, no model-written artifacts — pure analysis
-   over two things already in the database. Highest value per unit of risk.
+1. ~~**Integrity gate.**~~ Built. Smallest, closes an existing gap, and everything downstream
+   depends on it.
+2. ~~**CV comparison.**~~ Built; see below. No scraping, no model-written artifacts. It did need
+   one migration after all: `resume_versions` stored a label and a file reference, but no text.
 3. **Drafting**, with the drafter-reviewer loop and the ATS check. This is §12 finally built.
 4. **Autofill**, extending the extension that now exists — §6's question bank sourced from
    `profile_answers`.
 5. **Discovery and ranking** last, because it is the only one that adds an ingestion surface and
    carries the legal constraint ADR-005 recorded.
+
+### CV comparison, as built
+
+Three pages under `/cv`: store versions (pasted text), diff two versions, and check one against a
+posting, either pasted or captured by the extension.
+
+**The diff compares logical lines, not physical ones.** CVs reach this system as text copied out
+of a PDF, where a line break marks wherever the typesetter wrapped a bullet. Comparing those lines
+would report a rewrapped bullet as a rewritten one. `src/lib/cvtext.ts` joins continuations back
+on, drops bullet glyphs and folds ligatures before anything is compared. Within a changed region,
+a removed and an added line that share at least half their words are paired and diffed word by
+word. "Changed one verb" and "replaced the bullet" are different edits and read differently.
+Versions are deduplicated on a hash of the logical lines. The same CV pasted twice, wrapped
+differently, is one version, so "which one did I send?" never has two answers.
+
+**The gap analysis is a lexicon, not a model.** The question it answers is narrower than "am I
+qualified": would a keyword search for what this posting asks for find this CV? Recruiter search
+and ATS ranking both match words, so a literal list answers that question exactly, for free, with an
+auditable reason for every verdict. The semantic question, whether this experience amounts to what
+they want, is a model's job. It arrives with drafting, which needs a model anyway.
+
+Three verdicts per term, and the middle one is the finding:
+
+- **Covered:** a search for the posting's word finds the CV's, after folding variants a search
+  treats as the same (React.js and React, "unit tests" and "unit testing").
+- **Worded differently:** the CV has the skill under another name. Postgres for PostgreSQL, k8s
+  for Kubernetes, ML for machine learning. A recruiter reads these as the same; a filter does
+  not. Fixing it costs nothing.
+- **Missing:** not present under any name. Where the CV lists a substitute (GCP when the posting
+  asks for AWS), the substitute is named, because that is a different conversation from having no
+  cloud at all.
+
+Postings are tiered by their own headings (Requirements, Nice to have, About us, Benefits), and
+per-clause cues ("…is a plus") override the section, so a missing must-have and a missing bonus
+are not reported as equally urgent. Words shaped like technology names that are not in the
+lexicon are listed separately, with lower confidence. A missing lexicon entry therefore shows up as
+a prompt to add one instead of going silently unseen.
+
+The lexicon's ambiguity rules are the tested core: Go against "go above and beyond", C against
+C++, C# and "Series C", R only inside a list, Excel and Swift only capitalized, and no bare
+"spring", "security" or "apollo" at all.
+
+**Not done.** File upload: paste only, which also means the text an ATS would extract from the
+actual PDF is not checked yet. That is drafting's ATS check. Nothing records which version went to
+which application: `resume_versions.tailored_for` exists and nothing sets it. The gap check runs
+on demand and is not stored.
 
 ### Build order impact
 
